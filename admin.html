@@ -42,6 +42,7 @@
       <button data-tab="tabPerKandidat">Pemilih per Kandidat</button>
       <button data-tab="tabHasil">Hasil Suara</button>
       <button data-tab="tabBackup">Backup &amp; Restore</button>
+      <button data-tab="tabResetSuara">Reset Perhitungan Suara</button>
       <button data-tab="tabReset">Reset Data</button>
       <button data-tab="tabPassword">Ganti Password</button>
     </div>
@@ -156,6 +157,8 @@
 
       <div class="card">
         <h3>Daftar Pemilih</h3>
+        <div class="subtabs" id="subStatus"></div>
+        <button class="btn small danger" id="btnHapusSemua">Hapus Semua</button>
         <input type="text" id="cariPemilih" placeholder="Cari nama / NISN / status...">
         <div class="table-wrap">
           <table>
@@ -173,6 +176,7 @@
         <label>Pilih Kandidat</label>
         <select id="selectKandidatLihat"></select>
         <button class="btn" id="btnLihatPemilih">Tampilkan</button>
+        <button class="btn danger" id="btnHapusPerKandidat">Hapus Semua</button>
         <div class="table-wrap" style="margin-top:14px;">
           <table>
             <thead><tr><th>NISN/NIP/NIK</th><th>Nama</th><th>Kelas/Mapel</th><th>Status</th><th>Waktu Memilih</th></tr></thead>
@@ -204,6 +208,16 @@
         <p class="muted">Data saat ini akan diganti seluruhnya dengan isi file backup.</p>
         <input type="file" id="fileRestore" accept=".json">
         <button class="btn" id="btnRestore">Pulihkan data</button>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tabResetSuara">
+      <div class="card">
+        <h3>Reset perhitungan suara</h3>
+        <p class="muted">Hanya menghapus jumlah suara dan status "sudah memilih". Daftar pemilih, kandidat, dan pengaturan tetap ada. Backup diunduh otomatis lebih dulu. Pastikan status voting "Tutup" sebelum mereset.</p>
+        <label>Ketik RESET SUARA untuk melanjutkan</label>
+        <input type="text" id="konfirmasiSuara" autocomplete="off">
+        <button class="btn danger" id="btnResetSuara">Reset suara</button>
       </div>
     </div>
 

@@ -19,12 +19,12 @@ $('btnHitung').onclick = async () => {
 function hitungMundur(detik, selesai) {
   const akhir = Date.now() + detik * 1000;
   const el = $('mundur');
-  el.hidden = false;
+  $('loading').hidden = false;
   (function tik() {
     const sisa = Math.max(0, Math.ceil((akhir - Date.now()) / 1000));
     el.textContent = String(Math.floor(sisa / 60)).padStart(2, '0') + ':' + String(sisa % 60).padStart(2, '0');
     if (sisa > 0) return setTimeout(tik, 200);
-    el.hidden = true;
+    $('loading').hidden = true;
     selesai();
   })();
 }
@@ -41,7 +41,7 @@ function tampilkan(res) {
     <p class="muted">${res.total_sudah_memilih} dari ${res.total_pemilih} pemilih sudah memilih</p>
     <div class="grid cols-2">${res.results.map(k => {
       const pct = total ? (k.jumlah_suara / total * 100).toFixed(1) : 0;
-      return `<div class="card kandidat-card ${juara.includes(k) ? 'juara' : ''}">
+      return `<div class="card kandidat-card ${juara.includes(k) ? (juara.length === 1 ? 'juara tunggal' : 'juara') : ''}">
         <div class="nomor">${esc(k.no_urut)}</div>
         ${k.foto ? `<img src="${esc(k.foto)}" alt="Foto pasangan ${esc(k.no_urut)}">` : ''}
         <h3>${nama(k)}</h3>

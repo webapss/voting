@@ -184,14 +184,18 @@ document.getElementById('kFoto').addEventListener('change', (e) => {
   const reader = new FileReader();
   reader.onload = (ev) => {
     img.onload = () => {
-      const MAX = 320;
-      let w = img.width, h = img.height;
-      if (w > h && w > MAX) { h = Math.round(h * MAX / w); w = MAX; }
-      else if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; }
-      const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      kFotoDataUrl = canvas.toDataURL('image/jpeg', 0.6);
+      for (const MAX of [640, 520, 420, 320]) {
+        const skala = Math.min(1, MAX / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * skala);
+        canvas.height = Math.round(img.height * skala);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        for (const mutu of [0.8, 0.65, 0.5]) {
+          kFotoDataUrl = canvas.toDataURL('image/jpeg', mutu);
+          if (kFotoDataUrl.length <= 45000) break;
+        }
+        if (kFotoDataUrl.length <= 45000) break;
+      }
       document.getElementById('kFotoPreview').src = kFotoDataUrl;
       document.getElementById('kFotoPreview').style.display = 'block';
       if (kFotoDataUrl.length > 45000) {
@@ -314,11 +318,36 @@ document.getElementById('btnTambahPemilih').addEventListener('click', async () =
   loadDashboard();
 });
 
-function renderPemilihTable(filter) {
+const STATUS_LIST = ['Kepala Sekolah', 'Guru', 'Tenaga Kependidikan', 'Siswa'];
+let statusAktif = ''; // '' = semua
+const cocokStatus = (p, s) => !s || (s === 'Lainnya' ? !STATUS_LIST.includes(p.status) : p.status === s);
+const padNisn = (v, status) => String(status).toLowerCase() === 'siswa' && /^\d{1,9}$/.test(v) ? v.padStart(10, '0') : v;
+
+function renderSubStatus() {
+  const wadah = document.getElementById('subStatus');
+  wadah.innerHTML = '';
+  const jumlah = s => adminDataCache.pemilih.filter(p => cocokStatus(p, s)).length;
+  ['', ...STATUS_LIST, 'Lainnya'].forEach(s => {
+    if (s === 'Lainnya' && !jumlah(s) && statusAktif !== s) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = s === statusAktif ? 'active' : '';
+    b.textContent = `${s || 'Semua'} (${jumlah(s)})`;
+    b.onclick = () => { statusAktif = s; renderPemilihTable(document.getElementById('cariPemilih').value); };
+    wadah.appendChild(b);
+  });
+  const hapus = document.getElementById('btnHapusSemua');
+  hapus.textContent = `Hapus Semua ${statusAktif || 'Pemilih'} (${jumlah(statusAktif)})`;
+  hapus.disabled = !jumlah(statusAktif);
+}
+
+function renderPemilihTable(filter = document.getElementById('cariPemilih').value) {
+  renderSubStatus();
   const tbody = document.getElementById('tbodyPemilih');
   tbody.innerHTML = '';
   const f = (filter || '').toLowerCase();
   adminDataCache.pemilih
+    .filter(p => cocokStatus(p, statusAktif))
     .filter(p => !f || (p.nama + p.nisn + p.status + p.kelas_mapel).toLowerCase().indexOf(f) !== -1)
     .forEach(p => {
       const tr = document.createElement('tr');
@@ -388,17 +417,20 @@ document.getElementById('fileExcel').addEventListener('change', (e) => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (ev) => {
-    const wb = XLSX.read(ev.target.result, { type: 'array' });
+    const wb = XLSX.read(ev.target.result, { type: 'array', raw: true, cellNF: true });
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
 
     pendingImportRows = [];
-    rows.forEach(r => {
+    const awal = XLSX.utils.decode_range(sheet['!ref'] || 'A1').s.r;
+    rows.forEach((r, i) => {
       if (!r || !r[0]) return;
-      const nisn = String(r[0]).trim();
+      const sel = sheet[XLSX.utils.encode_cell({ r: awal + i, c: 0 })];
+      // sel angka berformat (mis. 0000000000) dibaca sesuai tampilannya
+      const nisn = String(sel && sel.t === 'n' && sel.z && sel.z !== 'General' ? sel.w : r[0]).trim();
       if (nisn.toLowerCase() === 'nisn/nip/nik' || nisn.toLowerCase() === 'nisn' || nisn.toLowerCase() === 'nip') return; // lewati baris judul
       pendingImportRows.push({
-        nisn: nisn,
+        nisn: padNisn(nisn, r[3] ? String(r[3]).trim() : ''),
         nama: r[1] ? String(r[1]).trim() : '',
         kelas_mapel: r[2] ? String(r[2]).trim() : '',
         status: r[3] ? String(r[3]).trim() : ''
@@ -559,3 +591,43 @@ if (TOKEN) {
   document.getElementById('dashboard').style.display = 'block';
   loadDashboard();
 }
+
+/* ---------- HAPUS SEMUA & RESET SUARA ---------- */
+
+function bersihkanHasil() {
+  ['hasilSuaraWrap', 'infoHitung', 'tbodyPerKandidat'].forEach(id => document.getElementById(id).innerHTML = '');
+}
+
+async function hapusBanyak(filter, keterangan) {
+  clearAlert();
+  const ketik = prompt(`${keterangan} akan DIHAPUS PERMANEN beserta suaranya. Backup diunduh dulu.\nKetik HAPUS untuk melanjutkan:`);
+  if (ketik === null) return;
+  if (ketik.trim() !== 'HAPUS') { showAlert('error', 'Dibatalkan: teks konfirmasi salah'); return; }
+  if (!await unduhBackup()) return;
+  const res = await apiPost({ action: 'hapusPemilih', token: TOKEN, konfirmasi: 'HAPUS', ...filter });
+  if (!res.success) { showAlert('error', res.message); return; }
+  bersihkanHasil();
+  await loadDashboard();
+  showAlert('success', res.message);
+}
+
+document.getElementById('btnHapusSemua').addEventListener('click', () =>
+  hapusBanyak({ status: statusAktif }, statusAktif ? 'Semua pemilih berstatus ' + statusAktif : 'SEMUA pemilih'));
+
+document.getElementById('btnHapusPerKandidat').addEventListener('click', () => {
+  const no_urut = document.getElementById('selectKandidatLihat').value;
+  if (no_urut) hapusBanyak({ no_urut }, 'Semua pemilih kandidat No. ' + no_urut);
+});
+
+document.getElementById('btnResetSuara').addEventListener('click', async () => {
+  clearAlert();
+  const konfirmasi = document.getElementById('konfirmasiSuara').value.trim();
+  if (konfirmasi !== 'RESET SUARA') { showAlert('error', 'Ketik RESET SUARA untuk melanjutkan'); return; }
+  if (!confirm('Reset semua suara?') || !await unduhBackup()) return;
+  const res = await apiPost({ action: 'resetSuara', token: TOKEN, konfirmasi });
+  if (!res.success) { showAlert('error', res.message); return; }
+  document.getElementById('konfirmasiSuara').value = '';
+  bersihkanHasil();
+  await loadDashboard();
+  showAlert('success', res.message);
+});

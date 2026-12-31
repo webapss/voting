@@ -12,7 +12,11 @@
   <p><a href="index.html">Kembali ke halaman utama</a></p>
   <div id="alertBox"></div>
   <button class="btn besar" id="btnHitung">Hitung Suara</button>
-  <div id="mundur" class="mundur" hidden></div>
+  <div id="loading" class="loading" hidden role="status">
+    <div class="cincin"><div id="mundur" class="mundur"></div></div>
+    <p class="teks-hitung">Sedang menghitung suara<i>.</i><i>.</i><i>.</i></p>
+    <div class="batang"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
   <div id="hasil" hidden></div>
 </div>
 <canvas id="bintang"></canvas>

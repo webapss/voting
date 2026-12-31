@@ -261,3 +261,33 @@ h1, h3, .card p, .bar-row { overflow-wrap: anywhere; }
   .table-wrap td { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; white-space: normal; overflow-wrap: anywhere; text-align: right; }
   .table-wrap td[data-label]::before { content: attr(data-label); font-weight: 600; text-align: left; }
 }
+
+/* Sub menu status */
+.subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.subtabs button { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+.subtabs button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+#btnHapusSemua { margin-bottom: 12px; }
+
+/* Animasi menghitung */
+.loading { display: flex; flex-direction: column; align-items: center; margin: 24px 0; }
+.cincin { position: relative; width: min(80vw, 340px); aspect-ratio: 1; display: grid; place-items: center; }
+.cincin::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 14px solid var(--border); border-top-color: var(--primary); border-bottom-color: #f5b301; animation: putar 1.2s linear infinite; }
+.cincin .mundur { font-size: clamp(3.5rem, 18vw, 5.5rem); }
+.teks-hitung { font-size: 1.3rem; font-weight: 700; }
+.teks-hitung i { animation: kedip 1.2s infinite; }
+.teks-hitung i:nth-child(2) { animation-delay: .2s; }
+.teks-hitung i:nth-child(3) { animation-delay: .4s; }
+.batang { display: flex; align-items: flex-end; gap: 8px; height: 60px; }
+.batang i { width: 16px; height: 100%; border-radius: 4px; background: var(--primary); transform-origin: bottom; animation: naik .9s ease-in-out infinite alternate; }
+.batang i:nth-child(2) { animation-delay: -.6s; } .batang i:nth-child(3) { animation-delay: -.2s; }
+.batang i:nth-child(4) { animation-delay: -.8s; } .batang i:nth-child(5) { animation-delay: -.4s; }
+@keyframes putar { to { transform: rotate(360deg); } }
+@keyframes kedip { 50% { opacity: .1; } }
+@keyframes naik { from { transform: scaleY(.15); } }
+
+/* Pemenang diperbesar, tampil paling atas */
+.kandidat-card.juara.tunggal { grid-column: 1 / -1; order: -1; animation: muncul .9s cubic-bezier(.2, 1.4, .4, 1); }
+.kandidat-card.juara.tunggal img { width: min(100%, 520px); height: auto; max-height: 70vh; object-fit: contain; background: transparent; border-radius: 16px; }
+.kandidat-card.juara.tunggal h3 { font-size: 1.8rem; }
+.kandidat-card.juara.tunggal .nomor { width: 52px; height: 52px; font-size: 1.5rem; }
+@keyframes muncul { from { transform: scale(.4); opacity: 0; } }
