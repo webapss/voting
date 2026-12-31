@@ -1,6 +1,6 @@
 // Ganti nilai di bawah ini dengan URL Web App hasil deploy Apps Script Anda.
 // Contoh: https://script.google.com/macros/s/AKfycbx.../exec
-const API_URL = "GANTI_DENGAN_URL_WEB_APP_ANDA";
+const API_URL = "https://script.google.com/macros/s/AKfycbw4QzvkUc4yptxkqnrtD5Sc1nQAKgKtPtZlpHqv7vsZiW7ZslOGAIbMwdgVuakySCMi/exec";
 
 // Helper panggilan ke API (GET untuk membaca data, POST untuk aksi/tulis data)
 async function apiGet(params) {
