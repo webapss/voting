@@ -1,0 +1,435 @@
+let TOKEN = sessionStorage.getItem('eVotingToken') || null;
+let adminDataCache = null;
+let pendingImportRows = [];
+
+function showAlert(type, msg) {
+  document.getElementById('alertBox').innerHTML = `<div class="alert ${type}">${msg}</div>`;
+  window.scrollTo(0, 0);
+}
+function clearAlert() { document.getElementById('alertBox').innerHTML = ''; }
+
+function toLocalInputValue(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+function fmtDate(d) {
+  if (!d) return '-';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return d;
+  return dt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/* ---------- LOGIN / LOGOUT ---------- */
+
+document.getElementById('btnLogin').addEventListener('click', async () => {
+  clearAlert();
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  if (!username || !password) { showAlert('error', 'Isi username dan password'); return; }
+
+  const btn = document.getElementById('btnLogin');
+  btn.disabled = true; btn.textContent = 'Memproses...';
+  const res = await apiPost({ action: 'login', username, password });
+  btn.disabled = false; btn.textContent = 'Login';
+
+  if (!res.success) { showAlert('error', res.message); return; }
+
+  TOKEN = res.token;
+  sessionStorage.setItem('eVotingToken', TOKEN);
+  document.getElementById('namaAdmin').textContent = res.username;
+  document.getElementById('cardLogin').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  loadDashboard();
+});
+
+document.getElementById('btnLogout').addEventListener('click', () => {
+  TOKEN = null;
+  sessionStorage.removeItem('eVotingToken');
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('cardLogin').style.display = 'block';
+});
+
+/* ---------- TABS ---------- */
+
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ---------- LOAD DASHBOARD ---------- */
+
+async function loadDashboard() {
+  clearAlert();
+  const res = await apiGet({ action: 'adminData', token: TOKEN });
+  if (!res.success) {
+    showAlert('error', res.message);
+    if (res.message && res.message.indexOf('Sesi') !== -1) {
+      document.getElementById('btnLogout').click();
+    }
+    return;
+  }
+  adminDataCache = res;
+
+  // Pengaturan
+  const s = res.settings;
+  document.getElementById('setNamaPemilihan').value = s.nama_pemilihan || '';
+  document.getElementById('setJumlahCalon').value = s.jumlah_calon || 1;
+  document.getElementById('setWaktuMulai').value = toLocalInputValue(s.waktu_mulai);
+  document.getElementById('setWaktuSelesai').value = toLocalInputValue(s.waktu_selesai);
+  document.getElementById('setStatus').value = (s.status_voting || 'tutup').toLowerCase();
+
+  renderKandidatTable();
+  renderPemilihTable();
+  renderSelectKandidat();
+}
+
+/* ---------- PENGATURAN ---------- */
+
+document.getElementById('btnSimpanSettings').addEventListener('click', async () => {
+  clearAlert();
+  const data = {
+    nama_pemilihan: document.getElementById('setNamaPemilihan').value.trim(),
+    jumlah_calon: Number(document.getElementById('setJumlahCalon').value || 1),
+    waktu_mulai: document.getElementById('setWaktuMulai').value
+      ? new Date(document.getElementById('setWaktuMulai').value).toISOString() : '',
+    waktu_selesai: document.getElementById('setWaktuSelesai').value
+      ? new Date(document.getElementById('setWaktuSelesai').value).toISOString() : '',
+    status_voting: document.getElementById('setStatus').value
+  };
+  const res = await apiPost({ action: 'updateSettings', token: TOKEN, data });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  loadDashboard();
+});
+
+/* ---------- KANDIDAT ---------- */
+
+let kFotoDataUrl = null;
+
+document.getElementById('kFoto').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    img.onload = () => {
+      const MAX = 320;
+      let w = img.width, h = img.height;
+      if (w > h && w > MAX) { h = Math.round(h * MAX / w); w = MAX; }
+      else if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      kFotoDataUrl = canvas.toDataURL('image/jpeg', 0.6);
+      document.getElementById('kFotoPreview').src = kFotoDataUrl;
+      document.getElementById('kFotoPreview').style.display = 'block';
+      if (kFotoDataUrl.length > 45000) {
+        showAlert('error', 'Foto masih terlalu besar setelah dikompres, coba gunakan foto lain yang lebih sederhana');
+      }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+function clearKandidatForm() {
+  document.getElementById('kNoUrut').value = '';
+  document.getElementById('kKetua').value = '';
+  document.getElementById('kWakil1').value = '';
+  document.getElementById('kWakil2').value = '';
+  document.getElementById('kVisi').value = '';
+  document.getElementById('kMisi').value = '';
+  document.getElementById('kFoto').value = '';
+  document.getElementById('kFotoPreview').style.display = 'none';
+  kFotoDataUrl = null;
+}
+
+document.getElementById('btnSimpanKandidat').addEventListener('click', async () => {
+  clearAlert();
+  const data = {
+    no_urut: Number(document.getElementById('kNoUrut').value),
+    nama_ketua: document.getElementById('kKetua').value.trim(),
+    nama_wakil1: document.getElementById('kWakil1').value.trim(),
+    nama_wakil2: document.getElementById('kWakil2').value.trim(),
+    visi: document.getElementById('kVisi').value.trim(),
+    misi: document.getElementById('kMisi').value.trim()
+  };
+  if (kFotoDataUrl) data.foto = kFotoDataUrl;
+  if (!data.no_urut || !data.nama_ketua) { showAlert('error', 'Nomor urut dan nama ketua wajib diisi'); return; }
+
+  const res = await apiPost({ action: 'addOrUpdateKandidat', token: TOKEN, data });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  clearKandidatForm();
+  loadDashboard();
+});
+
+function renderKandidatTable() {
+  const tbody = document.getElementById('tbodyKandidat');
+  tbody.innerHTML = '';
+  adminDataCache.kandidat.forEach(k => {
+    const wakil = [k.nama_wakil1, k.nama_wakil2].filter(Boolean).join(' & ');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${k.no_urut}</td>
+      <td>${k.foto ? `<img src="${k.foto}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;">` : '-'}</td>
+      <td>${k.nama_ketua}</td>
+      <td>${wakil || '-'}</td>
+      <td>
+        <button class="btn small" data-edit="${k.no_urut}">Edit</button>
+        <button class="btn small danger" data-del="${k.no_urut}">Hapus</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => editKandidat(b.dataset.edit)));
+  tbody.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => delKandidat(b.dataset.del)));
+}
+
+function editKandidat(no_urut) {
+  const k = adminDataCache.kandidat.find(x => String(x.no_urut) === String(no_urut));
+  if (!k) return;
+  document.getElementById('kNoUrut').value = k.no_urut;
+  document.getElementById('kKetua').value = k.nama_ketua;
+  document.getElementById('kWakil1').value = k.nama_wakil1 || '';
+  document.getElementById('kWakil2').value = k.nama_wakil2 || '';
+  document.getElementById('kVisi').value = k.visi || '';
+  document.getElementById('kMisi').value = k.misi || '';
+  if (k.foto) {
+    document.getElementById('kFotoPreview').src = k.foto;
+    document.getElementById('kFotoPreview').style.display = 'block';
+  }
+  kFotoDataUrl = null; // hanya kirim ulang jika admin memilih foto baru
+  document.querySelector('[data-tab="tabKandidat"]').click();
+  window.scrollTo(0, 0);
+}
+
+async function delKandidat(no_urut) {
+  if (!confirm('Hapus kandidat nomor urut ' + no_urut + '?')) return;
+  const res = await apiPost({ action: 'deleteKandidat', token: TOKEN, no_urut });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  loadDashboard();
+}
+
+function renderSelectKandidat() {
+  const sel = document.getElementById('selectKandidatLihat');
+  sel.innerHTML = '';
+  adminDataCache.kandidat.forEach(k => {
+    const wakil = [k.nama_wakil1, k.nama_wakil2].filter(Boolean).join(' & ');
+    const opt = document.createElement('option');
+    opt.value = k.no_urut;
+    opt.textContent = `No. ${k.no_urut} - ${k.nama_ketua}${wakil ? ' & ' + wakil : ''}`;
+    sel.appendChild(opt);
+  });
+}
+
+/* ---------- PEMILIH ---------- */
+
+document.getElementById('btnTambahPemilih').addEventListener('click', async () => {
+  clearAlert();
+  const data = {
+    nisn: document.getElementById('pNisn').value.trim(),
+    nama: document.getElementById('pNama').value.trim(),
+    kelas_mapel: document.getElementById('pKelas').value.trim(),
+    status: document.getElementById('pStatus').value
+  };
+  if (!data.nisn || !data.nama) { showAlert('error', 'NISN/NIP/NIK dan nama wajib diisi'); return; }
+  const res = await apiPost({ action: 'addPemilih', token: TOKEN, data });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  document.getElementById('pNisn').value = '';
+  document.getElementById('pNama').value = '';
+  document.getElementById('pKelas').value = '';
+  loadDashboard();
+});
+
+function renderPemilihTable(filter) {
+  const tbody = document.getElementById('tbodyPemilih');
+  tbody.innerHTML = '';
+  const f = (filter || '').toLowerCase();
+  adminDataCache.pemilih
+    .filter(p => !f || (p.nama + p.nisn + p.status + p.kelas_mapel).toLowerCase().indexOf(f) !== -1)
+    .forEach(p => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${p.no}</td>
+        <td>${p.nisn}</td>
+        <td>${p.nama}</td>
+        <td>${p.kelas_mapel || '-'}</td>
+        <td>${p.status || '-'}</td>
+        <td><span class="badge ${p.sudah_memilih === 'Y' ? 'yes' : 'no'}">${p.sudah_memilih === 'Y' ? 'Sudah' : 'Belum'}</span></td>
+        <td>
+          <button class="btn small" data-editp="${p.no}">Edit</button>
+          <button class="btn small danger" data-delp="${p.no}">Hapus</button>
+          ${p.sudah_memilih === 'Y' ? `<button class="btn small secondary" data-resetp="${p.nisn}">Reset</button>` : ''}
+        </td>`;
+      tbody.appendChild(tr);
+    });
+  tbody.querySelectorAll('[data-editp]').forEach(b => b.addEventListener('click', () => editPemilih(b.dataset.editp)));
+  tbody.querySelectorAll('[data-delp]').forEach(b => b.addEventListener('click', () => delPemilih(b.dataset.delp)));
+  tbody.querySelectorAll('[data-resetp]').forEach(b => b.addEventListener('click', () => resetPemilih(b.dataset.resetp)));
+}
+
+document.getElementById('cariPemilih').addEventListener('input', (e) => renderPemilihTable(e.target.value));
+
+function editPemilih(no) {
+  const p = adminDataCache.pemilih.find(x => String(x.no) === String(no));
+  if (!p) return;
+  const nisnBaru = prompt('NISN/NIP/NIK:', p.nisn);
+  if (nisnBaru === null) return;
+  const namaBaru = prompt('Nama:', p.nama);
+  if (namaBaru === null) return;
+  const kelasBaru = prompt('Kelas/Mapel:', p.kelas_mapel);
+  if (kelasBaru === null) return;
+  const statusBaru = prompt('Status (Kepala Sekolah/Guru/Tenaga Kependidikan/Siswa):', p.status);
+  if (statusBaru === null) return;
+
+  apiPost({
+    action: 'updatePemilih', token: TOKEN,
+    data: { no: p.no, nisn: nisnBaru.trim(), nama: namaBaru.trim(), kelas_mapel: kelasBaru.trim(), status: statusBaru.trim() }
+  }).then(res => {
+    if (!res.success) { showAlert('error', res.message); return; }
+    showAlert('success', res.message);
+    loadDashboard();
+  });
+}
+
+async function delPemilih(no) {
+  if (!confirm('Hapus pemilih ini?')) return;
+  const res = await apiPost({ action: 'deletePemilih', token: TOKEN, no });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  loadDashboard();
+}
+
+async function resetPemilih(nisn) {
+  if (!confirm('Reset status memilih untuk NISN/NIP/NIK ' + nisn + '? Pemilih ini akan bisa memilih ulang.')) return;
+  const res = await apiPost({ action: 'resetVote', token: TOKEN, nisn });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  loadDashboard();
+}
+
+/* ---------- IMPOR EXCEL ---------- */
+
+document.getElementById('fileExcel').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const wb = XLSX.read(ev.target.result, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+    pendingImportRows = [];
+    rows.forEach(r => {
+      if (!r || !r[0]) return;
+      const nisn = String(r[0]).trim();
+      if (nisn.toLowerCase() === 'nisn/nip/nik' || nisn.toLowerCase() === 'nisn' || nisn.toLowerCase() === 'nip') return; // lewati baris judul
+      pendingImportRows.push({
+        nisn: nisn,
+        nama: r[1] ? String(r[1]).trim() : '',
+        kelas_mapel: r[2] ? String(r[2]).trim() : '',
+        status: r[3] ? String(r[3]).trim() : ''
+      });
+    });
+
+    const tbody = document.getElementById('tbodyPreviewImport');
+    tbody.innerHTML = '';
+    pendingImportRows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.nisn}</td><td>${r.nama}</td><td>${r.kelas_mapel}</td><td>${r.status}</td>`;
+      tbody.appendChild(tr);
+    });
+    document.getElementById('previewImportInfo').textContent = pendingImportRows.length + ' baris siap diimpor';
+    document.getElementById('previewImportWrap').style.display = pendingImportRows.length ? 'block' : 'none';
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+document.getElementById('btnKonfirmasiImport').addEventListener('click', async () => {
+  if (!pendingImportRows.length) return;
+  const res = await apiPost({ action: 'importPemilih', token: TOKEN, rows: pendingImportRows });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', `Berhasil impor ${res.added} pemilih` + (res.skipped ? `, ${res.skipped} dilewati (duplikat/kosong)` : ''));
+  pendingImportRows = [];
+  document.getElementById('previewImportWrap').style.display = 'none';
+  document.getElementById('fileExcel').value = '';
+  loadDashboard();
+});
+
+/* ---------- PEMILIH PER KANDIDAT ---------- */
+
+document.getElementById('btnLihatPemilih').addEventListener('click', async () => {
+  const no_urut = document.getElementById('selectKandidatLihat').value;
+  if (!no_urut) return;
+  const res = await apiGet({ action: 'pemilihByKandidat', token: TOKEN, no_urut });
+  if (!res.success) { showAlert('error', res.message); return; }
+  const tbody = document.getElementById('tbodyPerKandidat');
+  tbody.innerHTML = '';
+  res.list.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.nisn}</td><td>${p.nama}</td><td>${p.kelas_mapel || '-'}</td><td>${p.status || '-'}</td><td>${fmtDate(p.waktu)}</td>`;
+    tbody.appendChild(tr);
+  });
+  if (!res.list.length) tbody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada pemilih untuk kandidat ini</td></tr>';
+});
+
+/* ---------- HASIL SUARA ---------- */
+
+document.getElementById('btnHitungSuara').addEventListener('click', async () => {
+  clearAlert();
+  const btn = document.getElementById('btnHitungSuara');
+  btn.disabled = true; btn.textContent = 'Menghitung...';
+  const res = await apiPost({ action: 'hitungSuara', token: TOKEN });
+  btn.disabled = false; btn.textContent = 'Hitung Suara';
+
+  if (!res.success) { showAlert('error', res.message); return; }
+
+  document.getElementById('infoHitung').textContent =
+    `Dihitung pada ${fmtDate(res.waktu_hitung)} — Total pemilih: ${res.total_pemilih}, sudah memilih: ${res.total_sudah_memilih}, belum memilih: ${res.total_belum_memilih}`;
+
+  const wrap = document.getElementById('hasilSuaraWrap');
+  wrap.innerHTML = '';
+  const maxSuara = Math.max(1, ...res.results.map(r => r.jumlah_suara));
+  res.results.forEach(r => {
+    const wakil = [r.nama_wakil1, r.nama_wakil2].filter(Boolean).join(' & ');
+    const pct = Math.round((r.jumlah_suara / maxSuara) * 100);
+    const div = document.createElement('div');
+    div.className = 'bar-row';
+    div.innerHTML = `
+      <div>No. ${r.no_urut} — ${r.nama_ketua}${wakil ? ' & ' + wakil : ''} <b>(${r.jumlah_suara} suara)</b></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%">${r.jumlah_suara}</div></div>`;
+    wrap.appendChild(div);
+  });
+});
+
+/* ---------- GANTI PASSWORD ---------- */
+
+document.getElementById('btnGantiPassword').addEventListener('click', async () => {
+  clearAlert();
+  const oldPassword = document.getElementById('passLama').value;
+  const newPassword = document.getElementById('passBaru').value;
+  if (!oldPassword || !newPassword) { showAlert('error', 'Isi password lama dan baru'); return; }
+
+  const res = await apiPost({ action: 'changePassword', token: TOKEN, oldPassword, newPassword });
+  if (!res.success) { showAlert('error', res.message); return; }
+  showAlert('success', res.message);
+  document.getElementById('passLama').value = '';
+  document.getElementById('passBaru').value = '';
+});
+
+/* ---------- INIT ---------- */
+
+if (TOKEN) {
+  document.getElementById('cardLogin').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  loadDashboard();
+}

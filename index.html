@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>e-Voting OSIS</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1 id="judulPemilihan">Pemilihan Ketua &amp; Wakil Ketua OSIS</h1>
+  <p>Silakan masukkan NISN/NIP/NIK Anda untuk memilih</p>
+</header>
+
+<div class="container">
+
+  <div id="alertBox"></div>
+
+  <!-- Status tertutup -->
+  <div class="card" id="cardTertutup" style="display:none; text-align:center;">
+    <h2>Pemilihan belum/tidak sedang berlangsung</h2>
+    <p class="muted" id="infoWaktu"></p>
+  </div>
+
+  <!-- Form input NISN -->
+  <div class="card" id="cardInput" style="display:none;">
+    <label for="inputNisn">NISN / NIP / NIK</label>
+    <input type="text" id="inputNisn" placeholder="Masukkan nomor identitas Anda" autocomplete="off">
+    <button class="btn" id="btnLanjut">Lanjutkan</button>
+  </div>
+
+  <!-- Daftar kandidat -->
+  <div id="cardKandidat" style="display:none;">
+    <div class="card">
+      <p>Halo, <b id="namaPemilih"></b>. Silakan pilih salah satu pasangan calon di bawah ini.</p>
+    </div>
+    <div class="grid cols-2" id="daftarKandidat"></div>
+  </div>
+
+  <!-- Selesai -->
+  <div class="card" id="cardSelesai" style="display:none; text-align:center;">
+    <h2>Terima kasih!</h2>
+    <p id="pesanSelesai"></p>
+  </div>
+
+</div>
+
+<footer>e-Voting OSIS &middot; Pemilihan Ketua &amp; Wakil Ketua OSIS</footer>
+
+<script src="js/config.js"></script>
+<script src="js/voting.js"></script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - e-Voting OSIS</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Admin e-Voting OSIS</h1>
+  <p>Panel pengelolaan pemilihan ketua &amp; wakil ketua OSIS</p>
+</header>
+
+<div class="container">
+  <div id="alertBox"></div>
+
+  <!-- LOGIN -->
+  <div class="card" id="cardLogin" style="max-width:360px; margin:0 auto;">
+    <label>Username</label>
+    <input type="text" id="loginUsername" autocomplete="username">
+    <label>Password</label>
+    <input type="password" id="loginPassword" autocomplete="current-password">
+    <button class="btn" id="btnLogin" style="width:100%;">Login</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <span class="muted">Masuk sebagai: <b id="namaAdmin"></b></span>
+      <button class="btn secondary small" id="btnLogout">Keluar</button>
+    </div>
+
+    <div class="tabs">
+      <button data-tab="tabPengaturan" class="active">Pengaturan</button>
+      <button data-tab="tabKandidat">Kandidat</button>
+      <button data-tab="tabPemilih">Daftar Pemilih</button>
+      <button data-tab="tabPerKandidat">Pemilih per Kandidat</button>
+      <button data-tab="tabHasil">Hasil Suara</button>
+      <button data-tab="tabPassword">Ganti Password</button>
+    </div>
+
+    <!-- TAB PENGATURAN -->
+    <div class="tab-content active" id="tabPengaturan">
+      <div class="card">
+        <h3>Pengaturan Pemilihan</h3>
+        <label>Nama Pemilihan</label>
+        <input type="text" id="setNamaPemilihan">
+        <label>Jumlah Pasangan Calon</label>
+        <input type="number" id="setJumlahCalon" min="1" max="20">
+        <div class="grid cols-2">
+          <div>
+            <label>Waktu Mulai Voting</label>
+            <input type="datetime-local" id="setWaktuMulai">
+          </div>
+          <div>
+            <label>Waktu Selesai Voting</label>
+            <input type="datetime-local" id="setWaktuSelesai">
+          </div>
+        </div>
+        <label>Status Voting</label>
+        <select id="setStatus">
+          <option value="tutup">Tutup</option>
+          <option value="buka">Buka</option>
+        </select>
+        <p class="muted">Voting hanya aktif jika status "Buka" DAN waktu sekarang berada di antara waktu mulai &amp; selesai (jika diisi). Gunakan waktu selesai untuk menutup voting otomatis dan menghindari kekacauan.</p>
+        <button class="btn" id="btnSimpanSettings">Simpan Pengaturan</button>
+      </div>
+    </div>
+
+    <!-- TAB KANDIDAT -->
+    <div class="tab-content" id="tabKandidat">
+      <div class="card">
+        <h3>Tambah / Edit Kandidat</h3>
+        <label>Nomor Urut</label>
+        <input type="number" id="kNoUrut" min="1">
+        <label>Nama Calon Ketua</label>
+        <input type="text" id="kKetua">
+        <div class="grid cols-2">
+          <div>
+            <label>Nama Calon Wakil Ketua 1</label>
+            <input type="text" id="kWakil1">
+          </div>
+          <div>
+            <label>Nama Calon Wakil Ketua 2 (opsional)</label>
+            <input type="text" id="kWakil2">
+          </div>
+        </div>
+        <label>Foto Pasangan Calon</label>
+        <input type="file" id="kFoto" accept="image/*">
+        <img id="kFotoPreview" style="max-width:120px; display:none; margin-bottom:10px; border-radius:8px;">
+        <label>Visi</label>
+        <textarea id="kVisi"></textarea>
+        <label>Misi</label>
+        <textarea id="kMisi"></textarea>
+        <button class="btn" id="btnSimpanKandidat">Simpan Kandidat</button>
+      </div>
+      <div class="card">
+        <h3>Daftar Kandidat</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>No</th><th>Foto</th><th>Ketua</th><th>Wakil</th><th>Aksi</th></tr></thead>
+            <tbody id="tbodyKandidat"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB PEMILIH -->
+    <div class="tab-content" id="tabPemilih">
+      <div class="card">
+        <h3>Tambah Pemilih Manual</h3>
+        <div class="grid cols-2">
+          <div><label>NISN/NIP/NIK</label><input type="text" id="pNisn"></div>
+          <div><label>Nama</label><input type="text" id="pNama"></div>
+          <div><label>Kelas/Mapel</label><input type="text" id="pKelas"></div>
+          <div>
+            <label>Status</label>
+            <select id="pStatus">
+              <option>Kepala Sekolah</option>
+              <option>Guru</option>
+              <option>Tenaga Kependidikan</option>
+              <option selected>Siswa</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn" id="btnTambahPemilih">Tambah Pemilih</button>
+      </div>
+
+      <div class="card">
+        <h3>Impor dari Excel</h3>
+        <p class="muted">Kolom file Excel harus berurutan: <b>NISN/NIP/NIK, Nama, Kelas/Mapel, Status</b> (baris pertama boleh berisi judul kolom).</p>
+        <input type="file" id="fileExcel" accept=".xlsx,.xls,.csv">
+        <div id="previewImportWrap" style="display:none;">
+          <p id="previewImportInfo" class="muted"></p>
+          <div class="table-wrap"><table><thead><tr><th>NISN/NIP/NIK</th><th>Nama</th><th>Kelas/Mapel</th><th>Status</th></tr></thead><tbody id="tbodyPreviewImport"></tbody></table></div>
+          <button class="btn" id="btnKonfirmasiImport">Impor Semua Data Ini</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Daftar Pemilih</h3>
+        <input type="text" id="cariPemilih" placeholder="Cari nama / NISN / status...">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>No</th><th>NISN/NIP/NIK</th><th>Nama</th><th>Kelas/Mapel</th><th>Status</th><th>Sudah Memilih</th><th>Aksi</th></tr></thead>
+            <tbody id="tbodyPemilih"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB PER KANDIDAT -->
+    <div class="tab-content" id="tabPerKandidat">
+      <div class="card">
+        <h3>Lihat Pemilih per Kandidat</h3>
+        <label>Pilih Kandidat</label>
+        <select id="selectKandidatLihat"></select>
+        <button class="btn" id="btnLihatPemilih">Tampilkan</button>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table>
+            <thead><tr><th>NISN/NIP/NIK</th><th>Nama</th><th>Kelas/Mapel</th><th>Status</th><th>Waktu Memilih</th></tr></thead>
+            <tbody id="tbodyPerKandidat"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB HASIL -->
+    <div class="tab-content" id="tabHasil">
+      <div class="card">
+        <h3>Hitung &amp; Hasil Suara</h3>
+        <p class="muted">Tekan tombol di bawah untuk menghitung ulang seluruh suara dari data pemilih saat ini.</p>
+        <button class="btn" id="btnHitungSuara">Hitung Suara</button>
+        <p class="muted" id="infoHitung"></p>
+        <div id="hasilSuaraWrap" style="margin-top:20px;"></div>
+      </div>
+    </div>
+
+    <!-- TAB PASSWORD -->
+    <div class="tab-content" id="tabPassword">
+      <div class="card" style="max-width:400px;">
+        <h3>Ganti Password Admin</h3>
+        <label>Password Lama</label>
+        <input type="password" id="passLama">
+        <label>Password Baru</label>
+        <input type="password" id="passBaru">
+        <button class="btn" id="btnGantiPassword">Ganti Password</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<footer>e-Voting OSIS &middot; Panel Admin</footer>
+
+<script src="js/config.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
