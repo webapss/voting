@@ -7,7 +7,10 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+
 <header class="topbar">
+  <div class="logos" id="logos"></div>
+  
   <h1 id="judulPemilihan">Pemilihan Ketua &amp; Wakil Ketua OSIS</h1>
   <p>Silakan masukkan NISN/NIP/NIK Anda untuk memilih</p>
 </header>
@@ -15,6 +18,7 @@
 <div class="container">
 
   <div id="alertBox"></div>
+  <p id="menuHitung" style="text-align:center" hidden><a class="btn besar" href="hitung.html">Hitung Suara</a></p>
 
   <!-- Status tertutup -->
   <div class="card" id="cardTertutup" style="display:none; text-align:center;">
@@ -41,6 +45,7 @@
   <div class="card" id="cardSelesai" style="display:none; text-align:center;">
     <h2>Terima kasih!</h2>
     <p id="pesanSelesai"></p>
+    <button class="btn" id="btnKembali">Kembali ke halaman utama</button>
   </div>
 
 </div>

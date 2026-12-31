@@ -26,6 +26,7 @@ async function init() {
 
   document.getElementById('judulPemilihan').textContent = res.settings.nama_pemilihan || 'Pemilihan Ketua & Wakil Ketua OSIS';
   kandidatCache = res.kandidat;
+  tampilLogo(res.settings);
 
   if (!res.voting_open) {
     document.getElementById('cardTertutup').style.display = 'block';
@@ -92,4 +93,21 @@ async function votePilih(no_urut) {
   document.getElementById('cardSelesai').style.display = 'block';
 }
 
+document.getElementById('btnKembali').addEventListener('click', () => {
+  currentNisn = null;
+  clearAlert();
+  document.getElementById('inputNisn').value = '';
+  document.getElementById('namaPemilih').textContent = '';
+  ['cardSelesai', 'cardKandidat', 'cardInput', 'cardTertutup'].forEach(id => document.getElementById(id).style.display = 'none');
+  init();
+});
+
+async function cekMenuHitung() {
+  if (API_URL.indexOf('GANTI_DENGAN') === 0 || document.hidden) return;
+  const res = await apiGet({ action: 'statusHitung' });
+  document.getElementById('menuHitung').hidden = !res.tersedia;
+}
+
 init();
+cekMenuHitung();
+setInterval(cekMenuHitung, 60000);

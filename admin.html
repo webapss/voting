@@ -33,13 +33,18 @@
       <button class="btn secondary small" id="btnLogout">Keluar</button>
     </div>
 
+    <div class="menu" id="menuAdmin">
+      <button type="button" class="btn" id="btnMenu" aria-expanded="false"><span>Menu: <b id="menuAktif">Pengaturan</b></span><span>▾</span></button>
     <div class="tabs">
       <button data-tab="tabPengaturan" class="active">Pengaturan</button>
       <button data-tab="tabKandidat">Kandidat</button>
       <button data-tab="tabPemilih">Daftar Pemilih</button>
       <button data-tab="tabPerKandidat">Pemilih per Kandidat</button>
       <button data-tab="tabHasil">Hasil Suara</button>
+      <button data-tab="tabBackup">Backup &amp; Restore</button>
+      <button data-tab="tabReset">Reset Data</button>
       <button data-tab="tabPassword">Ganti Password</button>
+    </div>
     </div>
 
     <!-- TAB PENGATURAN -->
@@ -66,6 +71,14 @@
           <option value="buka">Buka</option>
         </select>
         <p class="muted">Voting hanya aktif jika status "Buka" DAN waktu sekarang berada di antara waktu mulai &amp; selesai (jika diisi). Gunakan waktu selesai untuk menutup voting otomatis dan menghindari kekacauan.</p>
+        <label>Hitung mundur sebelum hasil tampil</label>
+        <div class="grid cols-2">
+          <div><label>Menit</label><input type="number" id="setMundurMenit" min="0" max="59" value="0"></div>
+          <div><label>Detik</label><input type="number" id="setMundurDetik" min="0" max="59" value="10"></div>
+        </div>
+        <label>Logo (opsional)</label>
+        <div class="grid cols-3" id="formLogo"></div>
+        <p class="muted">Klik Simpan Pengaturan setelah memilih atau menghapus logo.</p>
         <button class="btn" id="btnSimpanSettings">Simpan Pengaturan</button>
       </div>
     </div>
@@ -132,6 +145,7 @@
       <div class="card">
         <h3>Impor dari Excel</h3>
         <p class="muted">Kolom file Excel harus berurutan: <b>NISN/NIP/NIK, Nama, Kelas/Mapel, Status</b> (baris pertama boleh berisi judul kolom).</p>
+        <p><button class="btn secondary" id="btnTemplate">Download format Excel</button></p>
         <input type="file" id="fileExcel" accept=".xlsx,.xls,.csv">
         <div id="previewImportWrap" style="display:none;">
           <p id="previewImportInfo" class="muted"></p>
@@ -179,6 +193,30 @@
       </div>
     </div>
 
+    <div class="tab-content" id="tabBackup">
+      <div class="card">
+        <h3>Backup data</h3>
+        <p class="muted">Berisi pengaturan, kandidat beserta foto, pemilih, dan suara. Akun admin tidak ikut. Simpan file di tempat aman.</p>
+        <button class="btn" id="btnBackup">Unduh backup</button>
+      </div>
+      <div class="card">
+        <h3>Restore data</h3>
+        <p class="muted">Data saat ini akan diganti seluruhnya dengan isi file backup.</p>
+        <input type="file" id="fileRestore" accept=".json">
+        <button class="btn" id="btnRestore">Pulihkan data</button>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tabReset">
+      <div class="card">
+        <h3>Reset semua data</h3>
+        <p class="muted">Menghapus semua kandidat, pemilih, suara, dan pengaturan. Akun admin tetap ada. File backup diunduh otomatis sebelum dihapus.</p>
+        <label>Ketik HAPUS SEMUA untuk melanjutkan</label>
+        <input type="text" id="konfirmasiReset" autocomplete="off">
+        <button class="btn danger" id="btnReset">Hapus semua data</button>
+      </div>
+    </div>
+
     <!-- TAB PASSWORD -->
     <div class="tab-content" id="tabPassword">
       <div class="card" style="max-width:400px;">
@@ -198,5 +236,6 @@
 
 <script src="js/config.js"></script>
 <script src="js/admin.js"></script>
+<script src="js/ui.js"></script>
 </body>
 </html>

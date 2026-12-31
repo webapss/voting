@@ -1,6 +1,6 @@
 // Ganti nilai di bawah ini dengan URL Web App hasil deploy Apps Script Anda.
 // Contoh: https://script.google.com/macros/s/AKfycbx.../exec
-const API_URL = "https://script.google.com/macros/s/AKfycbxsQC8pOD1LeCogdEGZDOZ_47o8VMrw89TYmqgFmER4iN7CIbj5NdiL0n-vjbiWJjVorA/exec";
+const API_URL = "GANTI_DENGAN_URL_WEB_APP_ANDA";
 
 // Helper panggilan ke API (GET untuk membaca data, POST untuk aksi/tulis data)
 async function apiGet(params) {
@@ -18,4 +18,18 @@ async function apiPost(payload) {
     body: JSON.stringify(payload)
   });
   return res.json();
+}
+
+// Logo opsional di bagian atas halaman
+const DAFTAR_LOGO = [['logo_pemda', 'Logo Pemda'], ['logo_sekolah', 'Logo Sekolah'], ['logo_osis', 'Logo OSIS']];
+function tampilLogo(settings) {
+  const wadah = document.getElementById('logos');
+  wadah.innerHTML = '';
+  DAFTAR_LOGO.forEach(([key, nama]) => {
+    if (!String(settings[key] || '').startsWith('data:image/')) return;
+    const img = new Image();
+    img.src = settings[key];
+    img.alt = nama;
+    wadah.appendChild(img);
+  });
 }

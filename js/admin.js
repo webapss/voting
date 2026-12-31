@@ -85,10 +85,73 @@ async function loadDashboard() {
   document.getElementById('setWaktuSelesai').value = toLocalInputValue(s.waktu_selesai);
   document.getElementById('setStatus').value = (s.status_voting || 'tutup').toLowerCase();
 
+  const mundur = Number(s.hitung_mundur_detik === undefined || s.hitung_mundur_detik === '' ? 10 : s.hitung_mundur_detik);
+  document.getElementById('setMundurMenit').value = Math.floor(mundur / 60);
+  document.getElementById('setMundurDetik').value = mundur % 60;
+
+  logoBaru = {};
+  DAFTAR_LOGO.forEach(([key]) => {
+    document.getElementById('file_' + key).value = '';
+    lihatLogo(key, s[key]);
+  });
+
   renderKandidatTable();
   renderPemilihTable();
   renderSelectKandidat();
 }
+
+/* ---------- LOGO ---------- */
+
+let logoBaru = {}; // hanya logo yang diubah yang dikirim; '' berarti dihapus
+
+function lihatLogo(key, src) {
+  const img = document.getElementById('lihat_' + key);
+  img.src = src || '';
+  img.hidden = !src;
+}
+
+// Perkecil sampai muat di satu sel Google Sheets; PNG menjaga latar transparan
+function kecilkanLogo(file) {
+  return new Promise((ok, gagal) => {
+    const img = new Image();
+    img.onload = () => {
+      for (const maks of [240, 180, 140, 100]) {
+        const skala = Math.min(1, maks / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * skala);
+        c.height = Math.round(img.height * skala);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/png');
+        if (data.length <= 45000) { URL.revokeObjectURL(img.src); return ok(data); }
+      }
+      gagal(new Error('Logo terlalu rumit, gunakan gambar yang lebih sederhana'));
+    };
+    img.onerror = () => gagal(new Error('File gambar tidak bisa dibaca'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+DAFTAR_LOGO.forEach(([key, nama]) => {
+  const div = document.createElement('div');
+  div.className = 'logo-item';
+  div.innerHTML = `<label for="file_${key}">${nama}</label><img id="lihat_${key}" alt="${nama}" hidden>
+    <input type="file" id="file_${key}" accept="image/*">
+    <button type="button" class="btn small secondary">Hapus logo</button>`;
+  document.getElementById('formLogo').appendChild(div);
+  const input = div.querySelector('input');
+  input.addEventListener('change', async () => {
+    if (!input.files[0]) return;
+    try {
+      logoBaru[key] = await kecilkanLogo(input.files[0]);
+      lihatLogo(key, logoBaru[key]);
+    } catch (e) { showAlert('error', e.message); input.value = ''; }
+  });
+  div.querySelector('button').addEventListener('click', () => {
+    logoBaru[key] = '';
+    input.value = '';
+    lihatLogo(key, '');
+  });
+});
 
 /* ---------- PENGATURAN ---------- */
 
@@ -101,9 +164,10 @@ document.getElementById('btnSimpanSettings').addEventListener('click', async () 
       ? new Date(document.getElementById('setWaktuMulai').value).toISOString() : '',
     waktu_selesai: document.getElementById('setWaktuSelesai').value
       ? new Date(document.getElementById('setWaktuSelesai').value).toISOString() : '',
-    status_voting: document.getElementById('setStatus').value
+    status_voting: document.getElementById('setStatus').value,
+    hitung_mundur_detik: Math.max(0, Number(document.getElementById('setMundurMenit').value) * 60 + Number(document.getElementById('setMundurDetik').value))
   };
-  const res = await apiPost({ action: 'updateSettings', token: TOKEN, data });
+  const res = await apiPost({ action: 'updateSettings', token: TOKEN, data: { ...data, ...logoBaru } });
   if (!res.success) { showAlert('error', res.message); return; }
   showAlert('success', res.message);
   loadDashboard();
@@ -424,6 +488,68 @@ document.getElementById('btnGantiPassword').addEventListener('click', async () =
   showAlert('success', res.message);
   document.getElementById('passLama').value = '';
   document.getElementById('passBaru').value = '';
+});
+
+/* ---------- FORMAT EXCEL ---------- */
+
+document.getElementById('btnTemplate').addEventListener('click', () => {
+  const ws = XLSX.utils.aoa_to_sheet([['NISN/NIP/NIK', 'Nama', 'Kelas/Mapel', 'Status']]);
+  // kolom A berformat teks agar nol di depan dan 16 digit NIK tidak berubah
+  for (let r = 1; r <= 2000; r++) ws['A' + (r + 1)] = { t: 's', v: '', z: '@' };
+  ws['!ref'] = 'A1:D2001';
+  ws['!cols'] = [{ wch: 22 }, { wch: 32 }, { wch: 18 }, { wch: 22 }];
+  const petunjuk = XLSX.utils.aoa_to_sheet([
+    ['Petunjuk pengisian'],
+    ['Isi data di sheet "Pemilih" mulai baris 2. Jangan ubah urutan kolom.'],
+    ['Status: Kepala Sekolah, Guru, Tenaga Kependidikan, atau Siswa'],
+    ['Contoh: 0012345678 | Budi Santoso | XI IPA 1 | Siswa']
+  ]);
+  petunjuk['!cols'] = [{ wch: 70 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Pemilih');
+  XLSX.utils.book_append_sheet(wb, petunjuk, 'Petunjuk');
+  XLSX.writeFile(wb, 'format-daftar-pemilih.xlsx');
+});
+
+/* ---------- BACKUP, RESTORE, RESET ---------- */
+
+async function unduhBackup() {
+  const res = await apiPost({ action: 'backupData', token: TOKEN });
+  if (!res.success) { showAlert('error', res.message); return false; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(res.backup)], { type: 'application/json' }));
+  a.download = 'backup-evoting-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
+}
+document.getElementById('btnBackup').addEventListener('click', unduhBackup);
+
+document.getElementById('btnRestore').addEventListener('click', async () => {
+  const file = document.getElementById('fileRestore').files[0];
+  if (!file) { showAlert('error', 'Pilih file backup terlebih dahulu'); return; }
+  let backup;
+  try { backup = JSON.parse(await file.text()); } catch (e) { showAlert('error', 'File backup rusak atau bukan JSON'); return; }
+  if (!confirm('Ganti SEMUA data saat ini dengan isi file backup?')) return;
+  const res = await apiPost({ action: 'restoreData', token: TOKEN, backup });
+  if (!res.success) { showAlert('error', res.message); return; }
+  await loadDashboard();
+  showAlert('success', res.message);
+});
+
+document.getElementById('btnReset').addEventListener('click', async () => {
+  const konfirmasi = document.getElementById('konfirmasiReset').value.trim();
+  if (konfirmasi !== 'HAPUS SEMUA') { showAlert('error', 'Ketik HAPUS SEMUA untuk melanjutkan'); return; }
+  if (!confirm('Yakin menghapus semua data?')) return;
+  if (!await unduhBackup()) return;
+  const res = await apiPost({ action: 'resetSemua', token: TOKEN, konfirmasi });
+  if (!res.success) { showAlert('error', res.message); return; }
+  document.getElementById('konfirmasiReset').value = '';
+  document.getElementById('hasilSuaraWrap').innerHTML = '';
+  document.getElementById('infoHitung').textContent = '';
+  document.getElementById('tbodyPerKandidat').innerHTML = '';
+  await loadDashboard();
+  showAlert('success', res.message);
 });
 
 /* ---------- INIT ---------- */
